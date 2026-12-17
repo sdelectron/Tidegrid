@@ -70,9 +70,9 @@ if not validate(plan) then
     log("Invalid plan")
     return
 end
-local site="eastDeck"
+local site="southDeck"
 local function target(pair,dz)
-    return vec(-5400+pair[1]*2.30,7150+pair[2]*5.50,8+(dz or 0))
+    return vec(-5500+pair[1]*2.30,7000+pair[2]*5.50,8+(dz or 0))
 end
 local start,finish=target(plan.start,5),target(plan.finish,5)
 local props,ready,busy,attempted={},false,false,false
@@ -178,7 +178,8 @@ local function probe()
     n("VEHICLE::SET_VEHICLE_HANDBRAKE",e,false)
     n("VEHICLE::SET_VEHICLE_FORWARD_SPEED",e,20.0,false)
     local hits,total,passed,last=0,0,false,a
-    local untilTime=vh.ticks()+30000
+    local corrections,adjusted=0,0
+    local untilTime=vh.ticks()+40000
     while vh.ticks()<untilTime do
         vh.wait(50)
         if not own() then notify("Drive interrupted") return end
@@ -196,9 +197,18 @@ local function probe()
             passed=total>=8 and hits==total and verify()
             break
         end
+        -- Stabilize yaw only when grounded. Never set Z or reposition the car in transit.
+        local drift=p.x-start.x
+        if hits==total and math.abs(drift)>.15 and p.y-adjusted>=4 then
+            local steer=math.max(-.10,math.min(.10,drift*.08))
+            n("ENTITY::SET_ENTITY_HEADING",e,steer)
+            corrections=corrections+1
+            adjusted=p.y
+        end
     end
     n("ENTITY::SET_ENTITY_VELOCITY",e,vec(0,0,0))
     n("VEHICLE::SET_VEHICLE_HANDBRAKE",e,true)
+    log("Heading corrections "..corrections)
     notify(string.format("Probe %s | %.1f m | wheels %d/%d",passed and "PASS" or "inconclusive",last.y-a.y,hits,total))
 end
 local function run(withProbe)

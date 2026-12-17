@@ -39,9 +39,10 @@ vh={
     elseif name=="SET_VEHICLE_FORWARD_SPEED" then
       assert(e==car) launches=launches+1 e.speed=b
     elseif name=="GET_PED_IN_VEHICLE_SEAT" then if occupied then return me end
-    elseif name=="IS_VEHICLE_ON_ALL_WHEELS" then return not (slip and e.speed and e.p.y>7150)
+    elseif name=="IS_VEHICLE_ON_ALL_WHEELS" then return not (slip and e.speed and e.speed>0)
     elseif name=="SET_ENTITY_VELOCITY" then e.speed=0
-    elseif name=="SET_ENTITY_HEADING" or name=="REQUEST_COLLISION_AT_COORD" or
+    elseif name=="SET_ENTITY_HEADING" then e.yaw=b
+    elseif name=="REQUEST_COLLISION_AT_COORD" or
       name=="SET_VEHICLE_HANDBRAKE" then return
     else error(k) end
  end,
@@ -76,6 +77,9 @@ vh={
     if car and not stuck then
        car.p.z=fall and 6 or 11.41
        car.p.y=car.p.y+(car.speed or 0)*t/1000
+       if drift and car.speed and car.speed>0 then
+           car.p.x=car.p.x+(-.045-car.yaw)*car.speed*t/1000
+       end
     end
  end,
  after=function(t,f) f() end,
@@ -167,7 +171,7 @@ class Runtime(unittest.TestCase):
         g=lua.globals()
         for action in ("me.p.z=7 heartbeat()","actions.PAGEDOWN()"):
             lua.execute(VISIT)
-            self.assertEqual(g.me.p.x,-5413.8)
+            self.assertEqual(g.me.p.x,-5513.8)
             lua.execute(action)
             self.assertEqual((g.me.p.x,g.me.p.y,g.me.p.z),(101,202,3))
 
@@ -196,6 +200,14 @@ class Runtime(unittest.TestCase):
             lua=runtime(setup="pause=true lost="+lost)
             lua.execute(BUILD)
             self.assertEqual(lua.globals().placed,count)
+
+    def test_drift(self):
+        lua=runtime(setup="drift=true")
+        lua.execute(TEST)
+        events=" ".join(lua.globals().logs.values())
+        self.assertIn("Probe PASS",events)
+        self.assertNotIn("Heading corrections 0",events)
+        self.assertEqual(lua.globals().launches,1)
 
 
 if __name__=="__main__":
